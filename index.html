@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chris Child Game</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;font-family:system-ui,Segoe UI,Roboto,sans-serif;color:#fff;
+    background:linear-gradient(160deg,#7a0a1c,#b3122b 55%,#0f5b3a);padding:16px}
+  .wrap{max-width:760px;margin:0 auto}
+  h1{text-align:center;margin:10px 0 4px;font-size:1.8rem}
+  .sub{text-align:center;opacity:.85;margin-bottom:18px}
+  .panel{background:#fff;color:#222;border-radius:16px;padding:20px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+  label{display:block;font-weight:600;margin:12px 0 4px}
+  input,textarea{width:100%;padding:12px;border:2px solid #ddd;border-radius:10px;font-size:1rem;font-family:inherit}
+  input:focus,textarea:focus{outline:none;border-color:#b3122b}
+  textarea{min-height:140px}
+  button{cursor:pointer;border:0;border-radius:10px;padding:12px 18px;font-size:1rem;font-weight:700;
+    background:#b3122b;color:#fff;margin-top:14px}
+  button.green{background:#0f7a4a}
+  button.grey{background:#777}
+  button.small{padding:6px 10px;font-size:.8rem;margin:0}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .full{width:100%}
+  .msg{margin-top:12px;padding:10px 12px;border-radius:8px;font-size:.95rem;display:none}
+  .msg.err{display:block;background:#fde8ea;color:#8a1020}
+  .msg.ok{display:block;background:#e3f6ec;color:#0b5a37}
+  .link{display:block;text-align:center;margin-top:16px;color:#fff;opacity:.8;font-size:.85rem;cursor:pointer;text-decoration:underline}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:12px;margin-top:16px}
+  .card{perspective:700px;height:130px;cursor:pointer}
+  .inner{position:relative;width:100%;height:100%;transition:transform .7s;transform-style:preserve-3d}
+  .card.flip .inner{transform:rotateY(180deg)}
+  .face{position:absolute;inset:0;border-radius:14px;backface-visibility:hidden;display:flex;
+    flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px;font-weight:700}
+  .front{background:repeating-linear-gradient(45deg,#c8102e,#c8102e 12px,#a00c24 12px,#a00c24 24px);
+    border:3px solid #ffd54a;font-size:2.4rem}
+  .back{background:#fff8dc;color:#7a0a1c;border:3px solid #0f7a4a;transform:rotateY(180deg);font-size:1.15rem;word-break:break-word}
+  .back small{display:block;font-size:.7rem;color:#555;font-weight:500;margin-bottom:4px}
+  .card.taken,.card.locked{cursor:not-allowed}
+  .card.taken .front{filter:grayscale(.9) brightness(.7);font-size:.85rem}
+  .hello{text-align:center;font-size:1.2rem;margin-top:6px}
+  .result{background:#fff8dc;color:#7a0a1c;text-align:center;border-radius:14px;padding:16px;margin-top:16px;font-size:1.3rem;font-weight:800}
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-size:.92rem}
+  td,th{padding:8px 6px;border-bottom:1px solid #eee;text-align:left}
+  .hide{display:none}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .row>*{flex:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎄 Chris Child Game 🎁</h1>
+  <div class="sub">Pick a card and find out your Chris Child!</div>
+
+  <div id="screenLoading" class="panel" style="text-align:center">Connecting…</div>
+
+  <!-- LOGIN -->
+  <div id="screenLogin" class="panel hide">
+    <label for="inName">Your Name</label>
+    <input id="inName" type="text" list="nameList" placeholder="Enter your name" autocomplete="off">
+    <datalist id="nameList"></datalist>
+    <label for="inMobile">Mobile Number</label>
+    <input id="inMobile" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number">
+    <button class="full" id="btnLogin">Continue</button>
+    <div id="loginMsg" class="msg"></div>
+  </div>
+
+  <!-- GAME -->
+  <div id="screenGame" class="hide">
+    <div class="hello" id="helloText"></div>
+    <div class="grid" id="grid"></div>
+    <div id="resultBox"></div>
+    <button class="full green hide" id="btnDone">Done</button>
+  </div>
+
+  <!-- ORGANIZER -->
+  <div id="screenOrg" class="hide panel">
+    <h2 style="margin-top:0">Organizer</h2>
+    <label>Names (one per line, or separated by commas)</label>
+    <textarea id="namesBox" placeholder="Anna&#10;David&#10;Priya&#10;..."></textarea>
+    <label>…or upload a file (.txt, .csv or .html)</label>
+    <input type="file" id="fileIn" accept=".txt,.csv,.html,.htm,text/plain,text/csv,text/html">
+    <label>Organizer PIN (optional)</label>
+    <input id="pinIn" type="text" placeholder="e.g. 1234">
+    <div class="row">
+      <button class="green" id="btnStart">Shuffle &amp; Start Game</button>
+      <button class="grey" id="btnBack">Back</button>
+    </div>
+    <div id="orgMsg" class="msg"></div>
+    <div id="statusArea"></div>
+    <button class="grey full hide" id="btnReset">Reset Everything</button>
+  </div>
+
+  <a class="link" id="linkOrg">Organizer</a>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+/* ============ PASTE YOUR SUPABASE DETAILS HERE ============ */
+const SUPABASE_URL = "https://pggiobizivmlzeqvioel.supabase.co";
+const SUPABASE_KEY = "sb_publishable_1ljA5ZZjR7IAYwDIusOoRQ_RltiUNV6";
+/* ========================================================== */
+
+const $ = id => document.getElementById(id);
+function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+async function hashMobile(m){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('cc|'+m));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+function show(id){ ['screenLoading','screenLogin','screenGame','screenOrg'].forEach(x=>$(x).classList.toggle('hide',x!==id)); }
+function msg(el,text,type){ el.textContent=text; el.className='msg '+type; }
+
+if(SUPABASE_URL.startsWith('PASTE')){
+  $('screenLoading').innerHTML='⚠️ Supabase is not configured yet.<br>Paste your Project URL and key at the top of this file.';
+  throw new Error('Supabase config missing');
+}
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+async function rpc(fn,args){ const {data,error}=await sb.rpc(fn,args); if(error) throw error; return data; }
+
+let ST = null;                 // game state from server (names, taken cards ...)
+let me = null;                 // this phone's logged-in player {key,hash,name,card,target}
+let inOrganizer = false, orgPin = '', busy = false;
+try{ const s=JSON.parse(localStorage.getItem('cc_session')); if(s&&s.key&&s.hash) me={key:s.key,hash:s.hash}; }catch(e){}
+
+async function refresh(){
+  try{
+    ST = await rpc('cc_state');
+    if(me){
+      const r = await rpc('cc_me',{p_key:me.key,p_hash:me.hash});
+      if(r.ok){ me.name=r.name; me.card=r.card; me.target=r.target; }
+      else { me=null; localStorage.removeItem('cc_session'); }
+    }
+    if(inOrganizer) await loadStatus();
+    render();
+  }catch(e){
+    $('screenLoading').textContent='Could not connect: '+e.message;
+    if(!ST) show('screenLoading');
+  }
+}
+
+function render(){
+  if(!ST) return show('screenLoading');
+  if(inOrganizer) return;
+  if(me && ST.configured) return renderGame();
+  if(me){ me=null; localStorage.removeItem('cc_session'); }
+  show('screenLogin');
+  const dl=$('nameList');
+  const cur=[...dl.children].map(o=>o.value).sort().join('|');
+  const nxt=[...ST.names].sort().join('|');
+  if(cur!==nxt){ dl.innerHTML=''; shuffle(ST.names).forEach(n=>{ const o=document.createElement('option'); o.value=n; dl.appendChild(o); }); }
+}
+
+/* ---------- LOGIN ---------- */
+$('btnLogin').onclick = async ()=>{
+  const m=$('loginMsg');
+  if(busy) return;
+  if(!ST || !ST.configured) return msg(m,'Game is not set up yet. Please ask the organizer.','err');
+  const name=$('inName').value.trim(), mobile=$('inMobile').value.trim();
+  if(!name) return msg(m,'Please enter your name.','err');
+  if(!/^[6-9]\d{9}$/.test(mobile)) return msg(m,'Please enter a valid 10-digit mobile number.','err');
+  busy=true; $('btnLogin').disabled=true;
+  try{
+    const h = await hashMobile(mobile);
+    const r = await rpc('cc_login',{p_name:name,p_hash:h});
+    if(!r.ok){
+      return msg(m, {not_found:'This name is not in the list. Please check the spelling.',
+        name_used:'This name has already logged in.',
+        mobile_used:'This mobile number has already been used.'}[r.error] || 'Could not log in.','err');
+    }
+    me={key:r.key,hash:h};
+    localStorage.setItem('cc_session',JSON.stringify(me));
+    $('inName').value=''; $('inMobile').value=''; m.className='msg';
+    await refresh();
+  }catch(e){ msg(m,'Error: '+e.message,'err'); }
+  finally{ busy=false; $('btnLogin').disabled=false; }
+};
+
+/* ---------- GAME ---------- */
+function renderGame(){
+  show('screenGame');
+  const taken=new Set(ST.taken), n=ST.count;
+  const done = me.card!==null && me.card!==undefined;
+  $('helloText').textContent = done ? 'Hi '+me.name+'! Here is your Chris Child 🎅'
+                                    : 'Hi '+(me.name||'')+'! Pick one card 🎴';
+  const grid=$('grid'); grid.innerHTML='';
+  for(let i=0;i<n;i++){
+    const card=document.createElement('div'); card.className='card';
+    card.innerHTML='<div class="inner"><div class="face front"></div><div class="face back"></div></div>';
+    const front=card.querySelector('.front'), back=card.querySelector('.back');
+    if(done && me.card===i){
+      card.classList.add('flip');
+      back.innerHTML='<small>Your Chris Child</small>';
+      const s=document.createElement('span'); s.textContent=me.target; back.appendChild(s);
+    } else if(taken.has(i)){ card.classList.add('taken'); front.textContent='Taken'; }
+    else {
+      front.textContent='🎁';
+      if(done) card.classList.add('locked'); else card.onclick=()=>pick(i);
+    }
+    grid.appendChild(card);
+  }
+  $('resultBox').innerHTML='';
+  if(done){
+    const r=document.createElement('div'); r.className='result';
+    r.textContent='🎁 Your Chris Child is: '+me.target;
+    $('resultBox').appendChild(r);
+  }
+  $('btnDone').classList.toggle('hide',!done);
+}
+
+async function pick(i){
+  if(busy || !me || (me.card!==null && me.card!==undefined)) return;   // one card only
+  busy=true;
+  try{
+    const r = await rpc('cc_pick',{p_key:me.key,p_hash:me.hash,p_card:i});
+    if(!r.ok && r.error==='taken') alert('Someone just took that card. Please pick another one.');
+    else if(!r.ok && r.error!=='already') alert('Could not pick the card. Please try again.');
+    await refresh();
+  }catch(e){ alert('Error: '+e.message); }
+  finally{ busy=false; }
+}
+$('btnDone').onclick = ()=>{ me=null; localStorage.removeItem('cc_session'); render(); };
+
+/* ---------- ORGANIZER ---------- */
+async function loadStatus(){
+  const r = await rpc('cc_admin_status',{p_pin:orgPin});
+  if(!r.ok){ inOrganizer=false; return; }
+  renderStatus(r.players);
+}
+$('linkOrg').onclick = async ()=>{
+  if(!ST) return;
+  orgPin='';
+  if(ST.has_pin){ orgPin = prompt('Enter organizer PIN') || ''; }
+  const r = await rpc('cc_admin_status',{p_pin:orgPin});
+  if(!r.ok) return alert('Wrong PIN');
+  inOrganizer=true;
+  $('namesBox').value = r.players.map(p=>p.name).join('\n');
+  $('pinIn').value = orgPin;
+  $('orgMsg').className='msg';
+  renderStatus(r.players); show('screenOrg');
+};
+$('btnBack').onclick = ()=>{ inOrganizer=false; render(); };
+
+function parseNames(text){
+  const seen=new Set(), out=[];
+  text.split(/[\n,;]+/).map(s=>s.trim().replace(/\s+/g,' ')).filter(Boolean).forEach(n=>{
+    const x=n.toLowerCase(); if(!seen.has(x)){ seen.add(x); out.push(n); }
+  });
+  return out;
+}
+$('fileIn').onchange = e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    let text=String(rd.result);
+    if(/\.html?$/i.test(f.name)){
+      const doc=new DOMParser().parseFromString(text,'text/html');
+      doc.querySelectorAll('script,style').forEach(x=>x.remove());
+      const items=[...doc.querySelectorAll('li,td')].map(x=>x.textContent.trim()).filter(Boolean);
+      text = items.length ? items.join('\n') : doc.body.textContent;
+    }
+    const list=parseNames(text);
+    $('namesBox').value=list.join('\n');
+    msg($('orgMsg'),'Loaded '+list.length+' names from file.','ok');
+  };
+  rd.readAsText(f);
+};
+
+$('btnStart').onclick = async ()=>{
+  const list=parseNames($('namesBox').value);
+  if(list.length<2) return msg($('orgMsg'),'Please enter at least 2 names.','err');
+  if(ST && ST.configured && !confirm('This will restart the game and clear all logins and picks. Continue?')) return;
+  try{
+    const newPin=$('pinIn').value.trim();
+    const r = await rpc('cc_setup',{p_old_pin:orgPin,p_names:list,p_new_pin:newPin});
+    if(!r.ok) return msg($('orgMsg'), r.error==='wrong_pin'?'Wrong PIN.':'Please enter at least 2 names.','err');
+    orgPin=newPin; me=null; localStorage.removeItem('cc_session');
+    msg($('orgMsg'),'Game started with '+r.count+' names – '+r.count+' cards shuffled!','ok');
+    await refresh();
+  }catch(e){ msg($('orgMsg'),'Error: '+e.message,'err'); }
+};
+
+function renderStatus(players){
+  const area=$('statusArea'); area.innerHTML='';
+  $('btnReset').classList.toggle('hide',!players.length);
+  if(!players.length) return;
+  const t=document.createElement('table');
+  t.innerHTML='<tr><th>Name</th><th>Status</th><th></th></tr>';
+  players.forEach(p=>{
+    const tr=document.createElement('tr');
+    const c1=document.createElement('td'); c1.textContent=p.name;
+    const c2=document.createElement('td'); c2.textContent = p.picked?'✅ Picked':(p.logged?'⏳ Logged in':'—');
+    const c3=document.createElement('td');
+    if(p.logged && !p.picked){
+      const b=document.createElement('button'); b.className='small grey'; b.textContent='Release login';
+      b.onclick=async ()=>{ await rpc('cc_release',{p_pin:orgPin,p_key:p.key}); await refresh(); };
+      c3.appendChild(b);
+    }
+    tr.append(c1,c2,c3); t.appendChild(tr);
+  });
+  area.appendChild(t);
+}
+$('btnReset').onclick = async ()=>{
+  if(!confirm('Delete the whole game (names, logins, picks)?')) return;
+  await rpc('cc_reset',{p_pin:orgPin});
+  $('namesBox').value=''; $('pinIn').value=''; orgPin='';
+  msg($('orgMsg'),'Game cleared.','ok');
+  await refresh();
+};
+
+/* ---------- START ---------- */
+refresh();
+setInterval(()=>{ if(!busy && !document.hidden) refresh(); }, 3000);   // keeps "Taken" cards up to date
+</script>
+</body>
+</html>
